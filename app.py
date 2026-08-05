@@ -9,6 +9,30 @@ import streamlit as st
 from parser import parse_lines
 
 
+OPERATION_LABELS = {
+    "connect": "接続",
+    "disconnect": "切断",
+    "mkdir": "フォルダ作成",
+    "rmdir": "フォルダ削除",
+    "open": "開く",
+    "close": "閉じる",
+    "read": "読み取り",
+    "write": "書き込み",
+    "pread": "読み取り",
+    "pwrite": "書き込み",
+    "create_file": "ファイル作成",
+    "unlink": "削除",
+    "rename": "名前の変更",
+    "chmod": "権限変更",
+    "chown": "所有者変更",
+}
+
+RESULT_LABELS = {
+    "ok": "成功",
+    "fail": "失敗",
+}
+
+
 st.set_page_config(page_title="ShareTrail", layout="wide")
 
 st.title("ShareTrail")
@@ -29,23 +53,51 @@ if not events:
 
 df = pd.DataFrame([asdict(event) for event in events])
 df["timestamp"] = pd.to_datetime(df["timestamp"])
+df["operation_label"] = df["operation"].map(OPERATION_LABELS).fillna(df["operation"])
+df["result_label"] = df["result"].map(RESULT_LABELS).fillna(df["result"])
 
 with st.sidebar:
     st.header("絞り込み")
     users = sorted(df["user"].dropna().unique())
-    operations = sorted(df["operation"].dropna().unique())
-    results = sorted(df["result"].dropna().unique())
+    operation_options = {
+        label: sorted(group["operation"].unique())
+        for label, group in df[["operation", "operation_label"]]
+        .drop_duplicates()
+        .sort_values("operation_label")
+        .groupby("operation_label")
+    }
+    result_options = {
+        label: sorted(group["result"].unique())
+        for label, group in df[["result", "result_label"]]
+        .drop_duplicates()
+        .sort_values("result_label")
+        .groupby("result_label")
+    }
 
     selected_users = st.multiselect("ユーザー", users)
-    selected_operations = st.multiselect("操作", operations)
-    selected_results = st.multiselect("結果", results, default=["ok"] if "ok" in results else [])
+    selected_operation_labels = st.multiselect("操作", list(operation_options))
+    selected_result_labels = st.multiselect(
+        "結果",
+        list(result_options),
+        default=["成功"] if "成功" in result_options else [],
+    )
     keyword = st.text_input("パス検索")
 
 filtered = df.copy()
 if selected_users:
     filtered = filtered[filtered["user"].isin(selected_users)]
+selected_operations = [
+    operation
+    for label in selected_operation_labels
+    for operation in operation_options[label]
+]
 if selected_operations:
     filtered = filtered[filtered["operation"].isin(selected_operations)]
+selected_results = [
+    result
+    for label in selected_result_labels
+    for result in result_options[label]
+]
 if selected_results:
     filtered = filtered[filtered["result"].isin(selected_results)]
 if keyword:
@@ -67,8 +119,8 @@ with tab_events:
         "user": "ユーザー",
         "client_ip": "接続元IP",
         "share": "共有名",
-        "operation": "操作",
-        "result": "結果",
+        "operation_label": "操作",
+        "result_label": "結果",
         "path": "パス",
         "dest_path": "変更後パス",
     }
@@ -79,8 +131,8 @@ with tab_events:
                 "user",
                 "client_ip",
                 "share",
-                "operation",
-                "result",
+                "operation_label",
+                "result_label",
                 "path",
                 "dest_path",
             ]
@@ -96,7 +148,7 @@ with tab_summary:
     left.subheader("ユーザー別")
     left.bar_chart(filtered.groupby("user").size().sort_values(ascending=False).head(20))
     right.subheader("操作別")
-    right.bar_chart(filtered.groupby("operation").size().sort_values(ascending=False))
+    right.bar_chart(filtered.groupby("operation_label").size().sort_values(ascending=False))
 
     st.subheader("上位フォルダ別")
     st.dataframe(
