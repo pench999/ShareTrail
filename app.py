@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import bz2
+import os
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -33,6 +35,9 @@ RESULT_LABELS = {
     "fail": "失敗",
 }
 
+LOG_DIR = Path(os.environ.get("SHARETRAIL_LOG_DIR", "/logs"))
+LOG_EXTENSIONS = (".log", ".txt", ".bz2")
+
 
 def read_uploaded_log(uploaded_file) -> list[str]:
     data = uploaded_file.read()
@@ -41,22 +46,67 @@ def read_uploaded_log(uploaded_file) -> list[str]:
     return data.decode("utf-8", errors="replace").splitlines()
 
 
+def read_log_file(path: Path) -> list[str]:
+    data = path.read_bytes()
+    if path.name.lower().endswith(".bz2"):
+        data = bz2.decompress(data)
+    return data.decode("utf-8", errors="replace").splitlines()
+
+
+def list_server_logs(log_dir: Path) -> list[Path]:
+    if not log_dir.exists() or not log_dir.is_dir():
+        return []
+    return sorted(
+        (
+            path
+            for path in log_dir.rglob("*")
+            if path.is_file() and path.name.lower().endswith(LOG_EXTENSIONS)
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+
+
 st.set_page_config(page_title="ShareTrail", layout="wide")
 
 st.title("ShareTrail")
 
-uploaded = st.file_uploader("Samba auditログ", type=["log", "txt", "bz2"])
+source = st.radio(
+    "ログの読み込み方法",
+    ["サーバ上のログを選択", "ファイルをアップロード"],
+    horizontal=True,
+)
 year = st.number_input("ログの年", min_value=2000, max_value=2100, value=datetime.now().year)
 
-if uploaded is None:
-    st.info("Samba auditログをアップロードしてください。")
-    st.stop()
+content: list[str] | None = None
 
-try:
-    content = read_uploaded_log(uploaded)
-except OSError:
-    st.error("bz2ファイルを展開できませんでした。ファイル形式を確認してください。")
-    st.stop()
+if source == "サーバ上のログを選択":
+    server_logs = list_server_logs(LOG_DIR)
+    if not server_logs:
+        st.info(f"{LOG_DIR} 配下にログファイルが見つかりませんでした。")
+        st.stop()
+
+    labels = [str(path.relative_to(LOG_DIR)) for path in server_logs]
+    selected_label = st.selectbox("ログファイル", labels)
+    selected_path = server_logs[labels.index(selected_label)]
+    st.caption(f"読み込み元: {selected_path}")
+
+    try:
+        content = read_log_file(selected_path)
+    except OSError:
+        st.error("ログファイルを読み込めませんでした。ファイル形式や権限を確認してください。")
+        st.stop()
+else:
+    uploaded = st.file_uploader("Samba auditログ", type=["log", "txt", "bz2"])
+    if uploaded is None:
+        st.info("Samba auditログをアップロードしてください。")
+        st.stop()
+
+    try:
+        content = read_uploaded_log(uploaded)
+    except OSError:
+        st.error("ログファイルを読み込めませんでした。ファイル形式を確認してください。")
+        st.stop()
 
 events = parse_lines(content, int(year))
 

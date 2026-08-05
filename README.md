@@ -10,6 +10,14 @@ docker compose up --build
 
 Open http://localhost:8501.
 
+To read logs from a server directory, set `SHARETRAIL_HOST_LOG_DIR`.
+
+```bash
+SHARETRAIL_HOST_LOG_DIR=/var/log/samba docker compose up --build
+```
+
+The directory is mounted read-only at `/logs` in the container.
+
 ## Import Target
 
 The app expects Samba audit log lines like:

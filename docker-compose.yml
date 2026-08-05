@@ -5,5 +5,7 @@ services:
       - "8501:8501"
     volumes:
       - .:/app
+      - ${SHARETRAIL_HOST_LOG_DIR:-./logs}:/logs:ro
     environment:
       - STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+      - SHARETRAIL_LOG_DIR=/logs
