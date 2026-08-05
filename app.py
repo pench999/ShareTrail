@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import bz2
 from dataclasses import asdict
 from datetime import datetime
 
@@ -33,18 +34,30 @@ RESULT_LABELS = {
 }
 
 
+def read_uploaded_log(uploaded_file) -> list[str]:
+    data = uploaded_file.read()
+    if uploaded_file.name.lower().endswith(".bz2"):
+        data = bz2.decompress(data)
+    return data.decode("utf-8", errors="replace").splitlines()
+
+
 st.set_page_config(page_title="ShareTrail", layout="wide")
 
 st.title("ShareTrail")
 
-uploaded = st.file_uploader("Samba auditログ", type=["log", "txt"])
+uploaded = st.file_uploader("Samba auditログ", type=["log", "txt", "bz2"])
 year = st.number_input("ログの年", min_value=2000, max_value=2100, value=datetime.now().year)
 
 if uploaded is None:
     st.info("Samba auditログをアップロードしてください。")
     st.stop()
 
-content = uploaded.read().decode("utf-8", errors="replace").splitlines()
+try:
+    content = read_uploaded_log(uploaded)
+except OSError:
+    st.error("bz2ファイルを展開できませんでした。ファイル形式を確認してください。")
+    st.stop()
+
 events = parse_lines(content, int(year))
 
 if not events:
