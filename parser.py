@@ -6,10 +6,10 @@ from datetime import datetime
 from pathlib import PurePosixPath
 
 
-AUDIT_MARKER = " smbd_audit: "
-SYSLOG_RE = re.compile(
+AUDIT_RE = re.compile(
     r"^(?P<month>[A-Z][a-z]{2})\s+(?P<day>\d{1,2})\s+"
     r"(?P<time>\d{2}:\d{2}:\d{2})\s+(?P<host>\S+)\s+"
+    r"smbd_audit:\s*(?P<payload>.*)$"
 )
 
 
@@ -31,14 +31,12 @@ class AuditEvent:
 
 
 def parse_line(line: str, year: int | None = None) -> AuditEvent | None:
-    if AUDIT_MARKER not in line:
-        return None
-
-    prefix, payload = line.rstrip("\n").split(AUDIT_MARKER, 1)
-    match = SYSLOG_RE.match(prefix)
+    raw = line.rstrip("\n")
+    match = AUDIT_RE.match(raw)
     if not match:
         return None
 
+    payload = match.group("payload")
     event_year = year or datetime.now().year
     timestamp = datetime.strptime(
         f"{event_year} {match.group('month')} {match.group('day')} {match.group('time')}",
@@ -68,7 +66,7 @@ def parse_line(line: str, year: int | None = None) -> AuditEvent | None:
         dest_path=dest_path,
         extension=suffix,
         top_folder=top_folder,
-        raw=line.rstrip("\n"),
+        raw=raw,
     )
 
 
