@@ -89,7 +89,6 @@ if source == "サーバ上のログを選択":
     labels = [str(path.relative_to(LOG_DIR)) for path in server_logs]
     selected_label = st.selectbox("ログファイル", labels)
     selected_path = server_logs[labels.index(selected_label)]
-    st.caption(f"読み込み元: {selected_path}")
 
     try:
         content = read_log_file(selected_path)
