@@ -233,6 +233,8 @@ with tab_events:
         "audit_category": "監査分類",
         "operation_label": "操作",
         "result_label": "結果",
+        "access_mask": "アクセスマスク",
+        "access_summary": "アクセス内容",
         "path": "パス",
         "dest_path": "変更後パス",
     }
@@ -246,6 +248,8 @@ with tab_events:
                 "audit_category",
                 "operation_label",
                 "result_label",
+                "access_mask",
+                "access_summary",
                 "path",
                 "dest_path",
             ]
