@@ -183,6 +183,12 @@ requirements.txt    Python 依存関係
 docker compose exec -T app python -m py_compile app.py parser.py
 ```
 
+テスト実行:
+
+```bash
+docker compose exec -T app pytest -q
+```
+
 コンテナ状態確認:
 
 ```bash

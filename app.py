@@ -12,70 +12,6 @@ import streamlit as st
 from parser import parse_lines
 
 
-OPERATION_LABELS = {
-    "connect": "接続",
-    "disconnect": "切断",
-    "mkdir": "フォルダ作成",
-    "rmdir": "フォルダ削除",
-    "open": "開く",
-    "close": "閉じる",
-    "read": "読み取り",
-    "write": "書き込み",
-    "pread": "読み取り",
-    "pread_send": "読み取り",
-    "pread_recv": "読み取り",
-    "pwrite": "書き込み",
-    "pwrite_send": "書き込み",
-    "pwrite_recv": "書き込み",
-    "create_file": "ファイルを開く/作成",
-    "unlink": "削除",
-    "rename": "名前の変更",
-    "chmod": "権限変更",
-    "fchmod": "権限変更",
-    "chown": "所有者変更",
-    "fchown": "所有者変更",
-    "set_nt_acl": "ACL変更",
-    "get_nt_acl": "ACL取得",
-    "setxattr": "拡張属性の設定",
-    "getxattr": "拡張属性の取得",
-    "listxattr": "拡張属性一覧の取得",
-    "flistxattr": "拡張属性一覧の取得",
-    "removexattr": "拡張属性の削除",
-    "set_dos_attributes": "DOS属性変更",
-    "get_dos_attributes": "DOS属性取得",
-    "kernel_flock": "ファイルロック",
-    "strict_lock_check": "ロック確認",
-}
-
-RESULT_LABELS = {
-    "ok": "成功",
-    "fail": "失敗",
-}
-
-AUDIT_CATEGORIES = {
-    "unlink": "重要",
-    "rename": "重要",
-    "setxattr": "重要",
-    "removexattr": "重要",
-    "set_dos_attributes": "重要",
-    "create_file": "中程度",
-    "open": "中程度",
-    "close": "中程度",
-    "kernel_flock": "中程度",
-    "strict_lock_check": "中程度",
-    "pread": "中程度",
-    "pread_send": "中程度",
-    "pread_recv": "中程度",
-    "pwrite": "中程度",
-    "pwrite_send": "中程度",
-    "pwrite_recv": "中程度",
-    "set_nt_acl": "ACL変更",
-    "chmod": "ACL変更",
-    "fchmod": "ACL変更",
-    "chown": "ACL変更",
-    "fchown": "ACL変更",
-}
-
 LOG_DIR = Path(os.environ.get("SHARETRAIL_LOG_DIR", "/logs"))
 LOG_EXTENSIONS = (".log", ".txt", ".bz2")
 
@@ -156,9 +92,6 @@ if not events:
 
 df = pd.DataFrame([asdict(event) for event in events])
 df["timestamp"] = pd.to_datetime(df["timestamp"])
-df["operation_label"] = df["operation"].map(OPERATION_LABELS).fillna(df["operation"])
-df["result_label"] = df["result"].map(RESULT_LABELS).fillna(df["result"])
-df["audit_category"] = df["operation"].map(AUDIT_CATEGORIES).fillna("その他")
 
 with st.sidebar:
     st.header("絞り込み")
@@ -235,6 +168,8 @@ with tab_events:
         "result_label": "結果",
         "access_mask": "アクセスマスク",
         "access_summary": "アクセス内容",
+        "access_rights": "アクセス権詳細",
+        "audit_reason": "監査理由",
         "path": "パス",
         "dest_path": "変更後パス",
     }
@@ -250,6 +185,8 @@ with tab_events:
                 "result_label",
                 "access_mask",
                 "access_summary",
+                "access_rights",
+                "audit_reason",
                 "path",
                 "dest_path",
             ]
