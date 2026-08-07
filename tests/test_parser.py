@@ -61,6 +61,22 @@ def test_open_uses_last_argument_as_path_and_mode_as_access_summary():
     assert event.audit_category == "中程度"
 
 
+def test_close_is_low_audit_event():
+    event = parse_line(
+        "Aug  2 16:53:43 hch-filesrv smbd_audit: "
+        "HCH-JA\\user|10.22.4.118|10.22.4.118|share|close|ok|"
+        "/mnt/data/share/report.xlsx",
+        2026,
+    )
+
+    assert event is not None
+    assert event.operation == "close"
+    assert event.operation_label == "閉じる"
+    assert event.path == "/mnt/data/share/report.xlsx"
+    assert event.audit_category == "低"
+    assert event.audit_reason == "ファイルまたはフォルダを閉じた"
+
+
 def test_rename_extracts_source_and_destination_paths():
     event = parse_line(
         "Aug  5 07:27:44 hch-filesrv smbd_audit: "

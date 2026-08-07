@@ -55,12 +55,12 @@ IMPORTANT_OPERATIONS = {
 }
 
 LOW_OPERATIONS = {
+    "close": "ファイルまたはフォルダを閉じた",
     "set_dos_attributes": "DOS属性変更",
 }
 
 MEDIUM_OPERATIONS = {
     "open": "ファイルまたはフォルダを開いた",
-    "close": "ファイルまたはフォルダを閉じた",
     "kernel_flock": "ファイルロック操作",
     "strict_lock_check": "ロック確認",
     "pread": "読み取り",
