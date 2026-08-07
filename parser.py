@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 
@@ -213,7 +213,7 @@ def _parse_truenas_audit_line(raw: str) -> AuditEvent | None:
     timestamp = _parse_truenas_time(str(audit.get("time") or ""))
     host = _syslog_host(raw)
 
-    file_data = event_data.get("file") if isinstance(event_data.get("file"), dict) else {}
+    file_data = _truenas_primary_file(event_data)
     path = str(file_data.get("path") or "")
     dest_path = _truenas_dest_path(event_data)
     access_mask = _truenas_access_mask(event_data)
@@ -249,7 +249,27 @@ def _parse_truenas_audit_line(raw: str) -> AuditEvent | None:
 
 
 def parse_lines(lines: list[str], year: int | None = None) -> list[AuditEvent]:
-    return [event for line in lines if (event := parse_line(line, year))]
+    events = []
+    handle_paths: dict[str, str] = {}
+    for line in lines:
+        event = parse_line(line, year)
+        if not event:
+            continue
+
+        handle = _truenas_handle_value(line)
+        if event.path and handle:
+            handle_paths[handle] = event.path
+        elif not event.path and handle and handle in handle_paths:
+            path = handle_paths[handle]
+            event = replace(
+                event,
+                path=path,
+                extension=PurePosixPath(path).suffix.lower(),
+                top_folder=_top_folder(path),
+            )
+
+        events.append(event)
+    return events
 
 
 def _parse_truenas_time(value: str) -> datetime:
@@ -281,6 +301,34 @@ def _truenas_dest_path(event_data: dict) -> str | None:
             return str(value["path"])
         if isinstance(value, str):
             return value
+    return None
+
+
+def _truenas_primary_file(event_data: dict) -> dict:
+    for key in ("file", "src_file"):
+        value = event_data.get(key)
+        if isinstance(value, dict):
+            return value
+    return {}
+
+
+def _truenas_handle_value(raw: str) -> str | None:
+    if TRUENAS_CEE_MARKER not in raw:
+        return None
+    try:
+        payload = raw.split(TRUENAS_CEE_MARKER, 1)[1].strip()
+        audit = json.loads(payload).get("TNAUDIT") or {}
+        event_data = json.loads(audit.get("event_data") or "{}")
+    except (IndexError, json.JSONDecodeError, AttributeError):
+        return None
+
+    for key in ("file", "src_file", "dst_file"):
+        value = event_data.get(key)
+        if not isinstance(value, dict):
+            continue
+        handle = value.get("handle")
+        if isinstance(handle, dict) and handle.get("value"):
+            return str(handle["value"])
     return None
 
 

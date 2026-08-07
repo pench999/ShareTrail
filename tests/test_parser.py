@@ -1,4 +1,4 @@
-from parser import parse_line
+from parser import parse_line, parse_lines
 
 
 def test_create_file_read_access_mask_extracts_path_and_read_summary():
@@ -168,6 +168,57 @@ def test_truenas_set_attr_audit_json_is_important_event():
     assert event.path == "test/bbb.txt"
     assert event.audit_category == "重要"
     assert event.audit_reason == "DOS属性変更"
+
+
+def test_truenas_rename_uses_source_and_destination_paths():
+    event = parse_line(
+        '2026-08-07T15:02:40+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
+        '"addr": "192.168.22.94", "user": "kudo", '
+        '"time": "2026-08-07 06:02:40.472743Z", "svc": "SMB", '
+        '"svc_data": "{\\"service\\": \\"share\\"}", "event": "RENAME", '
+        '"event_data": "{\\"src_file\\": {\\"type\\": \\"REGULAR\\", '
+        '\\"path\\": \\"test/aaa.txt\\"}, \\"dst_file\\": {'
+        '\\"path\\": \\"test/bbb.txt\\"}, \\"result\\": {'
+        '\\"value_parsed\\": \\"SUCCESS\\"}}"}}'
+    )
+
+    assert event is not None
+    assert event.operation == "rename"
+    assert event.path == "test/aaa.txt"
+    assert event.dest_path == "test/bbb.txt"
+    assert event.audit_category == "重要"
+
+
+def test_truenas_set_acl_path_is_filled_from_prior_handle_event():
+    create_line = (
+        '2026-08-07T15:03:44+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
+        '"addr": "192.168.22.94", "user": "kudo", '
+        '"time": "2026-08-07 06:03:44.415612Z", "svc": "SMB", '
+        '"svc_data": "{\\"service\\": \\"share\\"}", "event": "CREATE", '
+        '"event_data": "{\\"parameters\\": {\\"DesiredAccess\\": \\"0x0012019f\\"}, '
+        '\\"file\\": {\\"path\\": \\"test/bbb.txt\\", \\"handle\\": {'
+        '\\"type\\": \\"DEV_INO\\", \\"value\\": \\"185:128:0\\"}}, '
+        '\\"result\\": {\\"value_parsed\\": \\"SUCCESS\\"}}"}}'
+    )
+    set_acl_line = (
+        '2026-08-07T15:03:44+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
+        '"addr": "192.168.22.94", "user": "kudo", '
+        '"time": "2026-08-07 06:03:44.466584Z", "svc": "SMB", '
+        '"svc_data": "{\\"service\\": \\"share\\"}", "event": "SET_ACL", '
+        '"event_data": "{\\"file\\": {\\"handle\\": {'
+        '\\"type\\": \\"DEV_INO\\", \\"value\\": \\"185:128:0\\"}}, '
+        '\\"result\\": {\\"value_parsed\\": \\"SUCCESS\\"}}"}}'
+    )
+
+    events = parse_lines([create_line, set_acl_line])
+
+    assert len(events) == 2
+    assert events[1].operation == "set_nt_acl"
+    assert events[1].path == "test/bbb.txt"
+    assert events[1].audit_category == "ACL変更"
 
 
 def test_truenas_non_smb_audit_json_is_ignored():
