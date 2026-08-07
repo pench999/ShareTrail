@@ -52,6 +52,9 @@ IMPORTANT_OPERATIONS = {
     "rename": "名前変更または移動",
     "setxattr": "拡張属性の設定",
     "removexattr": "拡張属性の削除",
+}
+
+LOW_OPERATIONS = {
     "set_dos_attributes": "DOS属性変更",
 }
 
@@ -461,6 +464,8 @@ def _classify_event(operation: str, access_rights: str) -> tuple[str, str]:
         return "ACL変更", ACL_OPERATIONS[operation]
     if operation in MEDIUM_OPERATIONS:
         return "中程度", MEDIUM_OPERATIONS[operation]
+    if operation in LOW_OPERATIONS:
+        return "低", LOW_OPERATIONS[operation]
     return "その他", ""
 
 

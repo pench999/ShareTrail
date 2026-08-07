@@ -114,7 +114,7 @@ with st.sidebar:
     selected_users = st.multiselect("ユーザー", users)
     selected_categories = st.multiselect(
         "監査分類",
-        ["重要", "ACL変更", "中程度", "その他"],
+        ["重要", "ACL変更", "中程度", "低", "その他"],
         default=["重要", "ACL変更"],
     )
     selected_operation_labels = st.multiselect("操作", list(operation_options))

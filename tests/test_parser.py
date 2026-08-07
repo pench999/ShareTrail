@@ -151,7 +151,7 @@ def test_truenas_set_acl_audit_json_is_acl_event():
     assert event.audit_reason == "ACL変更"
 
 
-def test_truenas_set_attr_audit_json_is_important_event():
+def test_truenas_set_attr_audit_json_is_low_audit_event():
     event = parse_line(
         '2026-08-07T15:03:44+00:00 192.168.22.31 truenas-scale-kudo.local '
         'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
@@ -166,7 +166,7 @@ def test_truenas_set_attr_audit_json_is_important_event():
     assert event.operation == "set_dos_attributes"
     assert event.operation_label == "DOS属性変更"
     assert event.path == "test/bbb.txt"
-    assert event.audit_category == "重要"
+    assert event.audit_category == "低"
     assert event.audit_reason == "DOS属性変更"
 
 
