@@ -134,6 +134,7 @@ def test_truenas_create_audit_json_is_parsed_as_smb_event():
 
     assert event is not None
     assert event.host == "truenas-scale-kudo.local"
+    assert event.timestamp.hour == 15
     assert event.user == "kudo"
     assert event.client_ip == "192.168.22.94"
     assert event.share == "share"

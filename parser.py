@@ -5,7 +5,10 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
+from zoneinfo import ZoneInfo
 
+
+DISPLAY_TIMEZONE = ZoneInfo("Asia/Tokyo")
 
 OPERATION_LABELS = {
     "connect": "接続",
@@ -278,11 +281,14 @@ def parse_lines(lines: list[str], year: int | None = None) -> list[AuditEvent]:
 
 def _parse_truenas_time(value: str) -> datetime:
     if not value:
-        return datetime.now(timezone.utc).replace(tzinfo=None)
+        return datetime.now(DISPLAY_TIMEZONE).replace(tzinfo=None)
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        return timestamp.astimezone(DISPLAY_TIMEZONE).replace(tzinfo=None)
     except ValueError:
-        return datetime.now(timezone.utc).replace(tzinfo=None)
+        return datetime.now(DISPLAY_TIMEZONE).replace(tzinfo=None)
 
 
 def _syslog_host(raw: str) -> str:
