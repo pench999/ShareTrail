@@ -383,25 +383,17 @@ def _summarize_access_rights(access_rights: str) -> str:
         return "アクセス権指定あり"
 
     rights = set(access_rights.split(" / "))
-    summary = []
-    if "読み取り" in rights:
-        summary.append("読み取り")
-    if "書き込み" in rights:
-        summary.append("書き込み")
-    if "追記" in rights:
-        summary.append("追記")
-    if "拡張属性書き込み" in rights:
-        summary.append("拡張属性書き込み")
-    if "属性変更" in rights:
-        summary.append("属性変更")
+    if "ACL変更権限" in rights or "所有者変更権限" in rights:
+        return "権限変更が可能な状態で開いた"
     if "削除権限" in rights:
-        summary.append("削除権限")
-    if "ACL変更権限" in rights:
-        summary.append("ACL変更権限")
-    if "所有者変更権限" in rights:
-        summary.append("所有者変更権限")
-
-    return " / ".join(summary) if summary else "読み取り系"
+        return "削除が可能な状態で開いた"
+    if rights.intersection({"書き込み", "追記"}):
+        return "書き込みが可能な状態で開いた"
+    if rights.intersection({"拡張属性書き込み", "属性変更"}):
+        return "属性変更が可能な状態で開いた"
+    if rights.intersection({"読み取り", "属性読み取り", "拡張属性読み取り", "権限情報読み取り"}):
+        return "読み取り目的で開いた"
+    return "アクセス権指定あり"
 
 
 def _classify_event(operation: str, access_rights: str) -> tuple[str, str]:

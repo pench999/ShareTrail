@@ -12,7 +12,7 @@ def test_create_file_read_access_mask_extracts_path_and_read_summary():
     assert event is not None
     assert event.path == "/mnt/data/share/report.xlsx"
     assert event.access_mask == "0x100081"
-    assert event.access_summary == "読み取り"
+    assert event.access_summary == "読み取り目的で開いた"
     assert "読み取り" in event.access_rights
     assert event.audit_category == "その他"
     assert event.audit_reason == "読み取り系のopen"
@@ -28,9 +28,7 @@ def test_create_file_write_delete_access_mask_is_medium_audit_event():
 
     assert event is not None
     assert event.path == "/mnt/data/share/report.xlsx"
-    assert event.access_summary == (
-        "読み取り / 書き込み / 追記 / 拡張属性書き込み / 属性変更 / 削除権限"
-    )
+    assert event.access_summary == "削除が可能な状態で開いた"
     assert event.audit_category == "中程度"
     assert event.audit_reason == "書き込みまたは削除権限を含むopen"
 
@@ -44,7 +42,7 @@ def test_create_file_acl_access_mask_is_acl_audit_event():
     )
 
     assert event is not None
-    assert "ACL変更権限" in event.access_summary
+    assert event.access_summary == "権限変更が可能な状態で開いた"
     assert event.audit_category == "ACL変更"
     assert event.audit_reason == "ACLまたは所有者変更権限を含むopen"
 
