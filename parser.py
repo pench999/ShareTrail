@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import PurePosixPath
 
 
@@ -95,6 +96,19 @@ AUDIT_RE = re.compile(
     r"(?P<time>\d{2}:\d{2}:\d{2})\s+(?P<host>\S+)\s+"
     r"smbd_audit:\s*(?P<payload>.*)$"
 )
+TRUENAS_CEE_MARKER = "@cee:"
+TRUENAS_EVENT_MAP = {
+    "AUTHENTICATION": "connect",
+    "CLOSE": "close",
+    "CREATE": "create_file",
+    "DISCONNECT": "disconnect",
+    "READ": "pread",
+    "RENAME": "rename",
+    "SET_ATTR": "set_dos_attributes",
+    "SET_ACL": "set_nt_acl",
+    "UNLINK": "unlink",
+    "WRITE": "pwrite",
+}
 
 
 @dataclass(frozen=True)
@@ -123,6 +137,9 @@ class AuditEvent:
 
 def parse_line(line: str, year: int | None = None) -> AuditEvent | None:
     raw = line.rstrip("\n")
+    if TRUENAS_CEE_MARKER in raw:
+        return _parse_truenas_audit_line(raw)
+
     match = AUDIT_RE.match(raw)
     if not match:
         return None
@@ -171,8 +188,116 @@ def parse_line(line: str, year: int | None = None) -> AuditEvent | None:
     )
 
 
+def _parse_truenas_audit_line(raw: str) -> AuditEvent | None:
+    try:
+        payload = raw.split(TRUENAS_CEE_MARKER, 1)[1].strip()
+        audit = json.loads(payload).get("TNAUDIT")
+    except (IndexError, json.JSONDecodeError, AttributeError):
+        return None
+
+    if not audit or audit.get("svc") != "SMB":
+        return None
+
+    try:
+        event_data = json.loads(audit.get("event_data") or "{}")
+    except json.JSONDecodeError:
+        event_data = {}
+    try:
+        svc_data = json.loads(audit.get("svc_data") or "{}")
+    except json.JSONDecodeError:
+        svc_data = {}
+
+    event_name = str(audit.get("event") or "").upper()
+    operation = TRUENAS_EVENT_MAP.get(event_name, event_name.lower())
+    result = "ok" if audit.get("success") is True else "fail"
+    timestamp = _parse_truenas_time(str(audit.get("time") or ""))
+    host = _syslog_host(raw)
+
+    file_data = event_data.get("file") if isinstance(event_data.get("file"), dict) else {}
+    path = str(file_data.get("path") or "")
+    dest_path = _truenas_dest_path(event_data)
+    access_mask = _truenas_access_mask(event_data)
+    access_rights = _access_rights(access_mask)
+    access_summary = _truenas_access_summary(operation, access_rights, event_data)
+    audit_category, audit_reason = _classify_event(operation, access_rights)
+    if operation == "set_nt_acl":
+        audit_category, audit_reason = "ACL変更", "ACL変更"
+
+    target_path = dest_path or path
+    return AuditEvent(
+        timestamp=timestamp,
+        host=host,
+        user=str(audit.get("user") or ""),
+        client_ip=str(audit.get("addr") or ""),
+        server_ip="",
+        share=str(svc_data.get("service") or ""),
+        operation=operation,
+        operation_label=OPERATION_LABELS.get(operation, operation),
+        result=result,
+        result_label=RESULT_LABELS.get(result, result),
+        path=path,
+        dest_path=dest_path,
+        access_mask=access_mask,
+        access_summary=access_summary,
+        access_rights=access_rights,
+        audit_category=audit_category,
+        audit_reason=audit_reason,
+        extension=PurePosixPath(target_path).suffix.lower(),
+        top_folder=_top_folder(target_path),
+        raw=raw,
+    )
+
+
 def parse_lines(lines: list[str], year: int | None = None) -> list[AuditEvent]:
     return [event for line in lines if (event := parse_line(line, year))]
+
+
+def _parse_truenas_time(value: str) -> datetime:
+    if not value:
+        return datetime.now(timezone.utc).replace(tzinfo=None)
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _syslog_host(raw: str) -> str:
+    prefix = raw.split(TRUENAS_CEE_MARKER, 1)[0]
+    parts = prefix.split()
+    return parts[2] if len(parts) >= 3 else ""
+
+
+def _truenas_access_mask(event_data: dict) -> str | None:
+    params = event_data.get("parameters")
+    if not isinstance(params, dict):
+        return None
+    return params.get("DesiredAccess")
+
+
+def _truenas_dest_path(event_data: dict) -> str | None:
+    for key in ("dst_file", "destination", "new_file"):
+        value = event_data.get(key)
+        if isinstance(value, dict) and value.get("path"):
+            return str(value["path"])
+        if isinstance(value, str):
+            return value
+    return None
+
+
+def _truenas_access_summary(operation: str, access_rights: str, event_data: dict) -> str:
+    if operation == "create_file":
+        return _summarize_access_rights(access_rights)
+    operations = event_data.get("operations")
+    if operation == "close" and isinstance(operations, dict):
+        read_cnt = operations.get("read_cnt", "0")
+        read_bytes = operations.get("read_bytes", "0")
+        write_cnt = operations.get("write_cnt", "0")
+        write_bytes = operations.get("write_bytes", "0")
+        return f"読み取り {read_cnt}回/{read_bytes}B, 書き込み {write_cnt}回/{write_bytes}B"
+    result = event_data.get("result")
+    if isinstance(result, dict):
+        return str(result.get("value_parsed") or "")
+    return ""
 
 
 def _extract_event_details(

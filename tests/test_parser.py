@@ -90,3 +90,92 @@ def test_getxattr_keeps_attribute_name_as_access_summary():
     assert event.path == "50.会計/report.xlsx"
     assert event.access_summary == "user.DOSATTRIB"
     assert event.audit_category == "その他"
+
+
+def test_truenas_create_audit_json_is_parsed_as_smb_event():
+    event = parse_line(
+        '2026-08-07T15:07:34+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
+        '"addr": "192.168.22.94", "user": "kudo", '
+        '"time": "2026-08-07 06:07:34.479407Z", "svc": "SMB", '
+        '"svc_data": "{\\"service\\": \\"share\\"}", "event": "CREATE", '
+        '"event_data": "{\\"parameters\\": {\\"DesiredAccess\\": \\"0x0012019f\\"}, '
+        '\\"file_type\\": \\"FILE\\", \\"file\\": {\\"path\\": \\"test/bbb.txt\\"}, '
+        '\\"result\\": {\\"value_parsed\\": \\"SUCCESS\\"}}"}}'
+    )
+
+    assert event is not None
+    assert event.host == "truenas-scale-kudo.local"
+    assert event.user == "kudo"
+    assert event.client_ip == "192.168.22.94"
+    assert event.share == "share"
+    assert event.operation == "create_file"
+    assert event.path == "test/bbb.txt"
+    assert event.access_mask == "0x0012019f"
+    assert event.audit_category == "中程度"
+
+
+def test_truenas_unlink_audit_json_is_important_event():
+    event = parse_line(
+        '2026-08-07T15:07:34+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
+        '"addr": "192.168.22.94", "user": "kudo", '
+        '"time": "2026-08-07 06:07:34.488939Z", "svc": "SMB", '
+        '"svc_data": "{\\"service\\": \\"share\\"}", "event": "UNLINK", '
+        '"event_data": "{\\"file\\": {\\"type\\": \\"REGULAR\\", '
+        '\\"path\\": \\"test/テスト/あいうえお.txt\\"}, '
+        '\\"result\\": {\\"value_parsed\\": \\"SUCCESS\\"}}"}}'
+    )
+
+    assert event is not None
+    assert event.operation == "unlink"
+    assert event.operation_label == "削除"
+    assert event.path == "test/テスト/あいうえお.txt"
+    assert event.audit_category == "重要"
+    assert event.audit_reason == "削除操作"
+
+
+def test_truenas_set_acl_audit_json_is_acl_event():
+    event = parse_line(
+        '2026-08-07T15:03:44+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
+        '"addr": "192.168.22.94", "user": "kudo", '
+        '"time": "2026-08-07 06:03:44.466584Z", "svc": "SMB", '
+        '"svc_data": "{\\"service\\": \\"share\\"}", "event": "SET_ACL", '
+        '"event_data": "{\\"file\\": {\\"handle\\": {\\"type\\": \\"DEV_INO\\"}}, '
+        '\\"result\\": {\\"value_parsed\\": \\"SUCCESS\\"}}"}}'
+    )
+
+    assert event is not None
+    assert event.operation == "set_nt_acl"
+    assert event.operation_label == "ACL変更"
+    assert event.audit_category == "ACL変更"
+    assert event.audit_reason == "ACL変更"
+
+
+def test_truenas_set_attr_audit_json_is_important_event():
+    event = parse_line(
+        '2026-08-07T15:03:44+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SMB[1442142]: @cee:{"TNAUDIT": {"success": true, '
+        '"addr": "192.168.22.94", "user": "kudo", '
+        '"time": "2026-08-07 06:03:44.466584Z", "svc": "SMB", '
+        '"svc_data": "{\\"service\\": \\"share\\"}", "event": "SET_ATTR", '
+        '"event_data": "{\\"file\\": {\\"path\\": \\"test/bbb.txt\\"}, '
+        '\\"result\\": {\\"value_parsed\\": \\"SUCCESS\\"}}"}}'
+    )
+
+    assert event is not None
+    assert event.operation == "set_dos_attributes"
+    assert event.operation_label == "DOS属性変更"
+    assert event.path == "test/bbb.txt"
+    assert event.audit_category == "重要"
+    assert event.audit_reason == "DOS属性変更"
+
+
+def test_truenas_non_smb_audit_json_is_ignored():
+    event = parse_line(
+        '2026-08-07T15:07:34+00:00 192.168.22.31 truenas-scale-kudo.local '
+        'TNAUDIT_SYSTEM[1]: @cee:{"TNAUDIT": {"svc": "SYSTEM", "event": "BOOT"}}'
+    )
+
+    assert event is None
