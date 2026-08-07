@@ -9,3 +9,12 @@ services:
     environment:
       - STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
       - SHARETRAIL_LOG_DIR=/logs
+
+  syslog:
+    build: ./syslog
+    ports:
+      - "5514:5514/udp"
+      - "5514:5514/tcp"
+    volumes:
+      - ${SHARETRAIL_HOST_LOG_DIR:-./logs}:/logs
+    restart: unless-stopped

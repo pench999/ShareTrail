@@ -200,3 +200,32 @@ docker compose ps
 ```bash
 docker compose logs --tail=100 app
 ```
+
+## 簡易 syslog 受信
+
+検証用に syslog 受信コンテナを同梱しています。
+
+受信ポート:
+
+```text
+5514/udp
+5514/tcp
+```
+
+受信したログは以下に保存されます。
+
+```text
+~/ShareTrail/logs/syslog/remote.log
+```
+
+起動:
+
+```bash
+docker compose up -d --build syslog
+```
+
+テスト送信例:
+
+```bash
+logger -n 127.0.0.1 -P 5514 -d "ShareTrail syslog test"
+```
