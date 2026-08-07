@@ -1,7 +1,7 @@
 from parser import parse_line, parse_lines
 
 
-def test_create_file_read_access_mask_extracts_path_and_read_summary():
+def test_create_file_read_access_mask_is_low_audit_event():
     event = parse_line(
         "Aug  2 16:53:43 hch-filesrv smbd_audit: "
         "HCH-JA\\user|10.22.4.118|10.22.4.118|share|create_file|ok|"
@@ -14,7 +14,7 @@ def test_create_file_read_access_mask_extracts_path_and_read_summary():
     assert event.access_mask == "0x100081"
     assert event.access_summary == "読み取り目的で開いた"
     assert "読み取り" in event.access_rights
-    assert event.audit_category == "その他"
+    assert event.audit_category == "低"
     assert event.audit_reason == "読み取り系のopen"
 
 
@@ -104,6 +104,20 @@ def test_getxattr_keeps_attribute_name_as_access_summary():
     assert event.path == "50.会計/report.xlsx"
     assert event.access_summary == "user.DOSATTRIB"
     assert event.audit_category == "その他"
+
+
+def test_fsctl_is_low_audit_event():
+    event = parse_line(
+        "Aug  2 16:53:43 hch-filesrv smbd_audit: "
+        "HCH-JA\\user|10.22.4.118|10.22.4.118|share|fsctl|ok|"
+        "50.会計/report.xlsx",
+        2026,
+    )
+
+    assert event is not None
+    assert event.operation == "fsctl"
+    assert event.audit_category == "低"
+    assert event.audit_reason == "ファイルシステム制御"
 
 
 def test_truenas_create_audit_json_is_parsed_as_smb_event():

@@ -56,6 +56,7 @@ IMPORTANT_OPERATIONS = {
 
 LOW_OPERATIONS = {
     "close": "ファイルまたはフォルダを閉じた",
+    "fsctl": "ファイルシステム制御",
     "set_dos_attributes": "DOS属性変更",
 }
 
@@ -455,7 +456,7 @@ def _classify_event(operation: str, access_rights: str) -> tuple[str, str]:
         if rights.intersection({"書き込み", "追記", "拡張属性書き込み", "属性変更", "削除権限"}):
             return "中程度", "書き込みまたは削除権限を含むopen"
         if rights:
-            return "その他", "読み取り系のopen"
+            return "低", "読み取り系のopen"
         return "中程度", "アクセス権指定を含むopen"
 
     if operation in IMPORTANT_OPERATIONS:
