@@ -14,6 +14,33 @@ from parser import parse_lines
 
 LOG_DIR = Path(os.environ.get("SHARETRAIL_LOG_DIR", "/logs"))
 LOG_EXTENSIONS = (".log", ".txt", ".bz2")
+DISPLAY_ROW_LIMIT = int(os.environ.get("SHARETRAIL_DISPLAY_ROW_LIMIT", "5000"))
+DOWNLOAD_ROW_LIMIT = int(os.environ.get("SHARETRAIL_DOWNLOAD_ROW_LIMIT", "100000"))
+EXPORT_DIR = LOG_DIR / "exports"
+EVENT_COLUMNS = [
+    "timestamp",
+    "user",
+    "client_ip",
+    "share",
+    "audit_category",
+    "operation_label",
+    "result_label",
+    "audit_reason",
+    "path",
+    "dest_path",
+]
+DISPLAY_COLUMNS = {
+    "timestamp": "日時",
+    "user": "ユーザー",
+    "client_ip": "接続元IP",
+    "share": "共有名",
+    "audit_category": "監査分類",
+    "operation_label": "操作",
+    "result_label": "結果",
+    "audit_reason": "監査理由",
+    "path": "パス",
+    "dest_path": "変更後パス",
+}
 
 
 def read_uploaded_log(uploaded_file) -> list[str]:
@@ -42,6 +69,13 @@ def list_server_logs(log_dir: Path) -> list[Path]:
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     )
+
+
+def export_full_csv(df: pd.DataFrame) -> Path:
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    export_path = EXPORT_DIR / f"sharetrail_export_{datetime.now():%Y%m%d_%H%M%S}.csv.gz"
+    df.to_csv(export_path, index=False, encoding="utf-8-sig", compression="gzip")
+    return export_path
 
 
 st.set_page_config(page_title="ShareTrail", layout="wide")
@@ -158,35 +192,40 @@ metric_cols[3].metric("ファイル数", f"{filtered['path'].nunique():,}")
 tab_events, tab_summary = st.tabs(["イベント一覧", "集計"])
 
 with tab_events:
-    display_columns = {
-        "timestamp": "日時",
-        "user": "ユーザー",
-        "client_ip": "接続元IP",
-        "share": "共有名",
-        "audit_category": "監査分類",
-        "operation_label": "操作",
-        "result_label": "結果",
-        "audit_reason": "監査理由",
-        "path": "パス",
-        "dest_path": "変更後パス",
-    }
-    st.dataframe(
-        filtered[
-            [
-                "timestamp",
-                "user",
-                "client_ip",
-                "share",
-                "audit_category",
-                "operation_label",
-                "result_label",
-                "audit_reason",
-                "path",
-                "dest_path",
-            ]
-        ]
+    event_table = (
+        filtered[EVENT_COLUMNS]
         .sort_values("timestamp", ascending=False)
-        .rename(columns=display_columns),
+        .rename(columns=DISPLAY_COLUMNS)
+    )
+    display_table = event_table.head(DISPLAY_ROW_LIMIT)
+    if len(event_table) > DISPLAY_ROW_LIMIT:
+        st.info(
+            f"イベント一覧はPCの負荷を抑えるため最新 {DISPLAY_ROW_LIMIT:,} 件のみ表示しています。"
+            " 全件が必要な場合はサーバ側CSV出力を使用してください。"
+        )
+
+    download_cols = st.columns([1, 1, 3])
+    if len(event_table) <= DOWNLOAD_ROW_LIMIT:
+        csv_data = event_table.to_csv(index=False).encode("utf-8-sig")
+        download_cols[0].download_button(
+            "表示条件のCSVをダウンロード",
+            data=csv_data,
+            file_name="sharetrail_events.csv",
+            mime="text/csv",
+        )
+    else:
+        download_cols[0].button(
+            "表示条件のCSVをダウンロード",
+            disabled=True,
+            help=f"{DOWNLOAD_ROW_LIMIT:,} 件を超えるため、ブラウザ直接ダウンロードは無効です。",
+        )
+
+    if download_cols[1].button("全件CSVをサーバに出力"):
+        export_path = export_full_csv(event_table)
+        st.success(f"CSVをサーバに出力しました: {export_path}")
+
+    st.dataframe(
+        display_table,
         use_container_width=True,
         hide_index=True,
     )
